@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Interactive Dual Chart System</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f7fa;
+            color: #333;
+        }
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            background-color: white;
+            padding: 25px;
+            border-radius: 10px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            margin-bottom: 30px;
+        }
+        .chart-container {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 30px;
+        }
+        .chart {
+            border: 1px solid #e1e4e8;
+            border-radius: 8px;
+            background-color: white;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .axis path, .axis line {
+            stroke: #555;
+            shape-rendering: crispEdges;
+        }
+        .axis text {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-size: 12px;
+            fill: #555;
+        }
+        .bar-solid {
+            fill: #d1c4e9;
+            opacity: 0.9;
+            transition: fill 0.3s;
+        }
+        .bar-dashed {
+            stroke: #666;
+            stroke-dasharray: 5, 3;
+            fill: none;
+        }
+        .curve-solid {
+            fill: none;
+            stroke: #4caf50;
+            stroke-width: 2;
+        }
+        .curve-dashed {
+            fill: none;
+            stroke: #bdbdbd;
+            stroke-dasharray: 5, 3;
+            stroke-width: 2;
+        }
+        .probability-area {
+            fill: #d1c4e9;
+            opacity: 0.3;
+        }
+        .controls {
+            background-color: #f8f9fa;
+            padding: 20px;
+            border-radius: 8px;
+            border: 1px solid #e9ecef;
+        }
+        .control-group {
+            margin-bottom: 20px;
+        }
+        .control-title {
+            font-weight: 600;
+            margin-bottom: 10px;
+            color: #495057;
+        }
+        .slider-container {
+            display: flex;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        .slider-label {
+            width: 100px;
+            font-size: 14px;
+        }
+        .slider {
+            flex: 1;
+            margin: 0 15px;
+        }
+        .value-display {
+            width: 60px;
+            text-align: right;
+            font-weight: 600;
+            color: #4caf50;
+        }
+        .reset-btn {
+            background-color: #6c757d;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background-color 0.3s;
+        }
+        .reset-btn:hover {
+            background-color: #5a6268;
+        }
+        .info-box {
+            margin-top: 25px;
+            padding: 15px;
+            background-color: #e8f5e9;
+            border-radius: 6px;
+            border-left: 4px solid #4caf50;
+            font-size: 14px;
+        }
+        .info-title {
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: #2e7d32;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Interactive Probability Distribution System</h1>
+        
+        <div class="chart-container">
+            <div class="chart">
+                <svg id="left-chart" width="450" height="350"></svg>
+            </div>
+            <div class="chart">
+                <svg id="right-chart" width="450" height="350"></svg>
+            </div>
+        </div>
+        
+        <div class="controls">
+            <div class="control-group">
+                <div class="control-title">Probability Distribution Parameters</div>
+                
+                <div class="slider-container">
+                    <div class="slider-label">Low Probability (p₁)</div>
+                    <input type="range" min="0.0" max="0.5" step="0.01" value="0.1" class="slider" id="p1-slider">
+                    <div class="value-display" id="p1-value">0.10</div>
+                </div>
+                
+                <div class="slider-container">
+                    <div class="slider-label">High Probability (p₂)</div>
+                    <input type="range" min="0.5" max="1.0" step="0.01" value="0.8" class="slider" id="p2-slider">
+                    <div class="value-display" id="p2-value">0.80</div>
+                </div>
+                
+                <button class="reset-btn" id="reset-btn">Reset to Default</button>
+            </div>
+            
+            <div class="info-box">
+                <div class="info-title">How It Works</div>
+                <p>Adjust the Low Probability (p₁) and High Probability (p₂) values to modify the probability distribution in the left chart. The right chart will update automatically based on these values, showing the relationship between position and probability density.</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ========== Global Configuration ==========
+        const margin = { top: 40, right: 20, bottom: 40, left: 50 };
+        const chartWidth = 400, chartHeight = 280;
+        
+        // Initial parameters
+        let p1 = 0.1; // Low probability
+        let p2 = 0.8; // High probability
+        
+        // ========== Initialize Charts ==========
+        function initCharts() {
+            // Left chart container
+            const leftSvg = d3.select("#left-chart")
+                .attr("width", chartWidth + margin.left + margin.right)
+                .attr("height", chartHeight + margin.top + margin.bottom);
+            
+            // Right chart container
+            const rightSvg = d3.select("#right-chart")
+                .attr("width", chartWidth + margin.left + margin.right)
+                .attr("height", chartHeight + margin.top + margin.bottom);
+            
+            // Draw initial charts
+            updateCharts();
+        }
+        
+        // ========== Update Charts Function ==========
+        function updateCharts() {
+            // Clear previous chart content
+            d3.select("#left-chart").selectAll("*").remove();
+            d3.select("#right-chart").selectAll("*").remove();
+            
+            // ========== Left Chart (Probability Distribution) ==========
+            const leftSvg = d3.select("#left-chart");
+            const leftG = leftSvg.append("g")
+                .attr("transform", `translate(${margin.left}, ${margin.top})`);
+            
+            // Scales
+            const leftX = d3.scaleLinear()
+                .domain([0, 1])
+                .range([0, chartWidth]);
+            
+            const leftY = d3.scaleLinear()
+                .domain([0, 1])
+                .range([chartHeight, 0]);
+            
+            // Add probability area fill
+            leftG.append("rect")
+                .attr("class", "probability-area")
+                .attr("x", leftX(0))
+                .attr("y", leftY(0.1))
+                .attr("width", leftX(1) - leftX(0))
+                .attr("height", leftY(0) - leftY(0.1));
+            
+            // Draw axes
+            leftG.append("g")
+                .attr("transform", `translate(0, ${chartHeight})`)
+                .call(d3.axisBottom(leftX));
+            
+            leftG.append("g")
+                .call(d3.axisLeft(leftY));
+            
+            // Bar parameters (i/n = 0.2, (i+Δn)/n = 0.4)
+            const i = 0.2, Δn = 0.2, n = 1;
+            const barX = leftX(i / n);
+            const barWidth = leftX((i + Δn) / n) - barX;
+            const barHeight = leftY(p1) - leftY(p2);
+            
+            // Draw solid bar
+            leftG.append("rect")
+                .attr("class", "bar-solid")
+                .attr("x", barX)
+                .attr("y", leftY(p2))
+                .attr("width", barWidth)
+                .attr("height", barHeight);
+            
+            // Draw dashed bar (position: 0.6 ~ 0.8)
+            const dashedI = 0.6, dashedΔn = 0.2;
+            leftG.append("rect")
+                .attr("class", "bar-dashed")
+                .attr("x", leftX(dashedI))
+                .attr("y", leftY(p2))
+                .attr("width", leftX(dashedI + dashedΔn) - leftX(dashedI))
+                .attr("height", barHeight);
+            
+            // Text labels
+            leftG.append("text")
+                .attr("x", 0)
+                .attr("y", leftY(p2) - 8)
+                .text("(High) p₂");
+            
+            leftG.append("text")
+                .attr("x", 0)
+                .attr("y", leftY(p1) - 8)
+                .text("(Low) p₁");
+            
+            leftG.append("text")
+                .attr("x", barX + barWidth / 2)
+                .attr("y", chartHeight + 20)
+                .text("i/n");
+            
+            leftG.append("text")
+                .attr("x", leftX((i + Δn) / n) + 10)
+                .attr("y", chartHeight + 20)
+                .text("(i+Δn)/n");
+            
+            leftG.append("text")
+                .attr("x", leftX(1) + 10)
+                .attr("y", chartHeight + 20)
+                .text("1");
+            
+            // Add title
+            leftSvg.append("text")
+                .attr("x", (chartWidth + margin.left + margin.right) / 2)
+                .attr("y", 20)
+                .attr("text-anchor", "middle")
+                .style("font-size", "16px")
+                .style("font-weight", "600")
+                .text("Probability Distribution");
+            
+            // ========== Right Chart (Position Curve) ==========
+            const rightSvg = d3.select("#right-chart");
+            const rightG = rightSvg.append("g")
+                .attr("transform", `translate(${margin.left}, ${margin.top})`);
+            
+            // Scales
+            const rightX = d3.scaleLinear()
+                .domain([0, 1])
+                .range([0, chartWidth]);
+            
+            // Adjust right Y scale based on p1 and p2
+            const rightYMax = 50 * (p2 / 0.8); // Scale with p2
+            const rightYMin = 0;
+            
+            const rightY = d3.scaleLinear()
+                .domain([rightYMin, rightYMax])
+                .range([chartHeight, 0]);
+            
+            // Draw axes
+            rightG.append("g")
+                .attr("transform", `translate(0, ${chartHeight})`)
+                .call(d3.axisBottom(rightX)
+                    .tickFormat(d => d === 0 ? "0" : d === 1 ? "1" : d === 0.5 ? "0.5" : "")
+                    .tickValues([0, 0.5, 1])
+                );
+            
+            rightG.append("g")
+                .call(d3.axisLeft(rightY)
+                    .tickValues(d3.range(0, rightYMax + 1, rightYMax / 5))
+                );
+            
+            rightG.append("text")
+                .attr("x", chartWidth / 2)
+                .attr("y", chartHeight + 20)
+                .text("position");
+            
+            // Generate curve data (adjusted based on p1 and p2)
+            const solidCurveData = d3.range(0, 1.01, 0.01).map(x => ({
+                x,
+                // Curve height and shape influenced by p1 and p2
+                y: (rightYMax * 0.7) * Math.exp(-2 * x) + (rightYMax * 0.3 * (p1 / 0.1))
+            }));
+            
+            const dashedCurveData = d3.range(0, 1.01, 0.01).map(x => ({
+                x,
+                // Dashed curve also influenced by p1 and p2
+                y: (rightYMax * 0.5) * Math.exp(-1.5 * x) + (rightYMax * 0.3 * (p1 / 0.1))
+            }));
+            
+            // Line generator
+            const lineGenerator = d3.line()
+                .x(d => rightX(d.x))
+                .y(d => rightY(d.y));
+            
+            // Draw solid line
+            rightG.append("path")
+                .attr("class", "curve-solid")
+                .attr("d", lineGenerator(solidCurveData));
+            
+            // Draw dashed line
+            rightG.append("path")
+                .attr("class", "curve-dashed")
+                .attr("d", lineGenerator(dashedCurveData));
+            
+            // Add title
+            rightSvg.append("text")
+                .attr("x", (chartWidth + margin.left + margin.right) / 2)
+                .attr("y", 20)
+                .attr("text-anchor", "middle")
+                .style("font-size", "16px")
+                .style("font-weight", "600")
+                .text("Position Relationship");
+        }
+        
+        // ========== Initialize Sliders and Controls ==========
+        function initControls() {
+            // p1 slider
+            d3.select("#p1-slider").on("input", function() {
+                p1 = +this.value;
+                d3.select("#p1-value").text(p1.toFixed(2));
+                
+                // Ensure p1 is always less than p2
+                if (p1 >= p2) {
+                    p1 = p2 - 0.01;
+                    d3.select("#p1-slider").property("value", p1);
+                    d3.select("#p1-value").text(p1.toFixed(2));
+                }
+                
+                updateCharts();
+            });
+            
+            // p2 slider
+            d3.select("#p2-slider").on("input", function() {
+                p2 = +this.value;
+                d3.select("#p2-value").text(p2.toFixed(2));
+                
+                // Ensure p2 is always greater than p1
+                if (p2 <= p1) {
+                    p2 = p1 + 0.01;
+                    d3.select("#p2-slider").property("value", p2);
+                    d3.select("#p2-value").text(p2.toFixed(2));
+                }
+                
+                updateCharts();
+            });
+            
+            // Reset button
+            d3.select("#reset-btn").on("click", function() {
+                p1 = 0.1;
+                p2 = 0.8;
+                
+                d3.select("#p1-slider").property("value", p1);
+                d3.select("#p1-value").text(p1.toFixed(2));
+                d3.select("#p2-slider").property("value", p2);
+                d3.select("#p2-value").text(p2.toFixed(2));
+                
+                updateCharts();
+            });
+        }
+        
+        // ========== Initialize Application ==========
+        function initApp() {
+            initCharts();
+            initControls();
+        }
+        
+        // Initialize when page loads
+        window.onload = initApp;
+    </script>
+</body>
+</html>
